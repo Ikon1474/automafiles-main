@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>WhatsApp Message Helper</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+    }
+    input, button, textarea {
+      margin: 5px;
+    }
+    .section {
+      margin-bottom: 20px;
+    }
+    .label {
+      font-weight: bold;
+    }
+    #goToWhatsAppBtnTop, #openWhatsAppAppBtn {
+      font-size: 16px;
+      padding: 10px 15px;
+      margin: 5px;
+    }
+    #selectMessageTopBtn {
+      font-size: 20px;
+      padding: 12px 20px;
+      background-color: #28a745;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      margin-bottom: 20px;
+    }
+    #selectMessageTopBtn:hover {
+      background-color: #218838;
+    }
+  </style>
+</head>
+<body>
+  <h1>WhatsApp Message Sender Helper</h1>
+
+  <!-- Select Message Button (Moved to Top) -->
+  <button id="selectMessageTopBtn" onclick="selectMessage()">Select Message</button>
+  <div id="selectionResult"></div>
+
+  <!-- Buttons to go to WhatsApp -->
+  <button id="goToWhatsAppBtnTop" onclick="goToWhatsApp()" disabled>Go to WhatsApp</button>
+  <button id="openWhatsAppAppBtn" onclick="openWhatsAppApp()" disabled>Open WhatsApp App</button>
+
+  <!-- Messages Section -->
+  <div class="section">
+    <div class="label">Add Message:</div>
+    <textarea id="messageInput" placeholder="Enter message" rows="4" cols="50"></textarea><br>
+    <button onclick="addMessage()">Add Message</button>
+    <div id="messageCount">0 messages added</div>
+    <input type="text" id="searchMessage" placeholder="Search message" oninput="searchMessage()" />
+    <div id="messageResults"></div>
+  </div>
+
+  <!-- Numbers Section -->
+  <div class="section">
+    <div class="label">Import Numbers (comma separated):</div>
+    <input type="text" id="numberInput" placeholder="e.g. 1234567890,9876543210" />
+    <button onclick="importNumbers()">Import Numbers</button>
+    <div id="numberCount">0 numbers added</div>
+    <input type="text" id="searchNumber" placeholder="Search number" oninput="searchNumber()" />
+    <div id="numberResults"></div>
+  </div>
+
+  <!-- Delay Section -->
+  <div class="section">
+    <div class="label">Set Delay Range (seconds):</div>
+    <input type="number" id="minDelay" placeholder="Min delay (sec)" />
+    <input type="number" id="maxDelay" placeholder="Max delay (sec)" />
+  </div>
+
+  <script>
+    let messages = JSON.parse(localStorage.getItem('messages') || '[]');
+    let numbers = JSON.parse(localStorage.getItem('numbers') || '[]');
+    let sentMap = JSON.parse(localStorage.getItem('sentMap') || '{}');
+    let selectedNumber = '';
+    let selectedMessage = '';
+
+    const updateCounts = () => {
+      document.getElementById('messageCount').innerText = `${messages.length} messages added`;
+      document.getElementById('numberCount').innerText = `${numbers.length} numbers added`;
+    };
+
+    const saveData = () => {
+      localStorage.setItem('messages', JSON.stringify(messages));
+      localStorage.setItem('numbers', JSON.stringify(numbers));
+      localStorage.setItem('sentMap', JSON.stringify(sentMap));
+    };
+
+    const saveDelayValues = () => {
+      const minDelay = document.getElementById('minDelay').value;
+      const maxDelay = document.getElementById('maxDelay').value;
+      localStorage.setItem('minDelay', minDelay);
+      localStorage.setItem('maxDelay', maxDelay);
+    };
+
+    const addMessage = () => {
+      const msg = document.getElementById('messageInput').value.trim();
+      if (msg) {
+        messages.push(msg);
+        saveData();
+        updateCounts();
+        document.getElementById('messageInput').value = '';
+      }
+    };
+
+    const importNumbers = () => {
+      const input = document.getElementById('numberInput').value.trim();
+      const newNumbers = input.split(',').map(n => n.trim()).filter(n => n);
+      numbers.push(...newNumbers);
+      saveData();
+      updateCounts();
+      document.getElementById('numberInput').value = '';
+    };
+
+    const searchMessage = () => {
+      const query = document.getElementById('searchMessage').value.trim().toLowerCase();
+      const results = messages.filter(m => m.toLowerCase().includes(query));
+      document.getElementById('messageResults').innerHTML = results.length
+        ? results.map(m => `<div>${m}</div>`).join('')
+        : '<div>No results</div>';
+    };
+
+    const searchNumber = () => {
+      const query = document.getElementById('searchNumber').value.trim();
+      const results = numbers.filter(n => n.includes(query));
+      document.getElementById('numberResults').innerHTML = results.length
+        ? results.map(n => `<div>${n}</div>`).join('')
+        : '<div>No results</div>';
+    };
+
+    const selectMessage = () => {
+      if (numbers.length === 0 || messages.length === 0) {
+        alert('Add both messages and numbers first.');
+        return;
+      }
+
+      const unsent = numbers.map(n => {
+        const sent = sentMap[n] || [];
+        const availableMsgs = messages.filter(m => !sent.includes(m));
+        return { number: n, availableMsgs };
+      }).filter(e => e.availableMsgs.length > 0);
+
+      if (unsent.length === 0) {
+        document.getElementById('selectionResult').innerText = 'No more new messages to send.';
+        document.getElementById('goToWhatsAppBtnTop').disabled = true;
+        document.getElementById('openWhatsAppAppBtn').disabled = true;
+        return;
+      }
+
+      const randIndex = Math.floor(Math.random() * unsent.length);
+      const chosen = unsent[randIndex];
+      const message = chosen.availableMsgs[Math.floor(Math.random() * chosen.availableMsgs.length)];
+
+      sentMap[chosen.number] = (sentMap[chosen.number] || []).concat(message);
+      saveData();
+
+      const minDelay = parseInt(document.getElementById('minDelay').value) || 0;
+      const maxDelay = parseInt(document.getElementById('maxDelay').value) || 0;
+      const delay = Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay;
+
+      selectedNumber = chosen.number;
+      selectedMessage = message;
+
+      document.getElementById('selectionResult').innerText =
+        `Sending to ${selectedNumber} with message: "${selectedMessage}" after ${delay} seconds.`;
+
+      const btnTop = document.getElementById('goToWhatsAppBtnTop');
+      const btnApp = document.getElementById('openWhatsAppAppBtn');
+
+      // Disable + show "Waiting..."
+      btnTop.disabled = true;
+      btnApp.disabled = true;
+      btnTop.innerText = "Waiting...";
+      btnApp.innerText = "Waiting...";
+
+      setTimeout(() => {
+        btnTop.disabled = false;
+        btnApp.disabled = false;
+        btnTop.innerText = "Go to WhatsApp";
+        btnApp.innerText = "Open WhatsApp App";
+        btnTop.scrollIntoView({ behavior: "smooth" });
+      }, delay * 1000);
+    };
+
+    const goToWhatsApp = () => {
+      if (selectedNumber && selectedMessage) {
+        const url = `https://wa.me/${selectedNumber}?text=${encodeURIComponent(selectedMessage)}`;
+        window.open(url, '_blank');
+      }
+    };
+
+    const openWhatsAppApp = () => {
+      if (selectedNumber && selectedMessage) {
+        const encodedMsg = encodeURIComponent(selectedMessage);
+        const appUrl = `whatsapp://send?phone=${selectedNumber}&text=${encodedMsg}`;
+        window.location.href = appUrl;
+      }
+    };
+
+    // Save delay on change
+    document.getElementById('minDelay').addEventListener('input', saveDelayValues);
+    document.getElementById('maxDelay').addEventListener('input', saveDelayValues);
+
+    // Restore delay on page load
+    document.getElementById('minDelay').value = localStorage.getItem('minDelay') || '';
+    document.getElementById('maxDelay').value = localStorage.getItem('maxDelay') || '';
+
+    updateCounts();
+  </script>
+</body>
+</html>
